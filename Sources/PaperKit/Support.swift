@@ -28,13 +28,16 @@ struct LoadedPDF: Identifiable {
         alert.runModal()
     }
 
+    /// Return/Enter triggers Cancel, so a destructive action always needs a deliberate click.
     static func confirm(_ title: String, _ detail: String, action: String) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .critical
         alert.messageText = title
         alert.informativeText = detail
-        alert.addButton(withTitle: action)
-        alert.addButton(withTitle: "Cancel")
+        let confirm = alert.addButton(withTitle: action)
+        confirm.hasDestructiveAction = true
+        confirm.keyEquivalent = ""
+        alert.addButton(withTitle: "Cancel").keyEquivalent = "\r"
         return alert.runModal() == .alertFirstButtonReturn
     }
 
@@ -182,7 +185,8 @@ struct DropZone: View {
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [6]))
             .foregroundStyle(targeted ? Color.accentColor : .secondary.opacity(0.5)))
         .dropDestination(for: URL.self) { urls, _ in
-            onURLs(multiple ? urls : Array(urls.prefix(1)))
+            // Deferred so the drag finishes before a password or error prompt opens.
+            DispatchQueue.main.async { onURLs(multiple ? urls : Array(urls.prefix(1))) }
             return true
         } isTargeted: { targeted = $0 }
         .accessibilityElement(children: .contain)
@@ -252,7 +256,7 @@ struct ResultLine: Identifiable {
     var error: String?
     private var task: Task<[ResultLine], Error>?
 
-    func run(_ title: String, _ work: @escaping (@escaping ProgressHandler) throws -> [ResultLine]) {
+    func run(_ title: String, onSuccess: (() -> Void)? = nil, _ work: @escaping (@escaping ProgressHandler) throws -> [ResultLine]) {
         self.title = title
         isRunning = true
         progress = nil
@@ -265,7 +269,10 @@ struct ResultLine: Identifiable {
         }
         self.task = task
         Task {
-            do { results = try await task.value } catch PaperKitError.cancelled {
+            do {
+                results = try await task.value
+                onSuccess?()
+            } catch PaperKitError.cancelled {
                 error = "Cancelled. Files already finished were kept; nothing was half-written."
             } catch { self.error = error.localizedDescription }
             isRunning = false

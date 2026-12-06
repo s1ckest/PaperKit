@@ -10,6 +10,7 @@ struct PageItem: Identifiable {
 
 /// Edits a private working copy; the original file is only touched if the user saves over it and confirms.
 struct OrganizerView: View {
+    let isActive: Bool
     @State private var source: LoadedPDF?
     @State private var working: PDFDocument?
     @State private var pages: [PageItem] = []
@@ -22,7 +23,7 @@ struct OrganizerView: View {
     var body: some View {
         Group {
             if let working, let source {
-                HSplitView {
+                let editor = HSplitView {
                     VStack(spacing: 0) {
                         thumbnails
                         Divider()
@@ -32,7 +33,9 @@ struct OrganizerView: View {
                     PDFPreview(document: working, proxy: preview, revision: revision)
                         .frame(minWidth: 320)
                 }
-            } else {
+                // While hidden behind another tool, set no title so it cannot leak into the window.
+                if isActive { editor.navigationTitle(source.name) } else { editor }
+            } else if isActive {
                 ToolPage(tool: .organize) {
                     Section {
                         DropZone(types: [.pdf], multiple: false, prompt: "Drop a PDF here to organize its pages") { open($0) }
@@ -40,8 +43,7 @@ struct OrganizerView: View {
                 }
             }
         }
-        .navigationTitle(source?.name ?? Tool.organize.title)
-        .toolbar { if working != nil { toolbarItems } }
+        .toolbar { if isActive, working != nil { toolbarItems } }
     }
 
     private var thumbnails: some View {
@@ -56,8 +58,10 @@ struct OrganizerView: View {
                             move(from: from, to: index)
                             return true
                         }
+                        .accessibilityElement(children: .ignore)
                         .accessibilityAddTraits(selection.contains(item.id) ? [.isSelected, .isButton] : .isButton)
                         .accessibilityLabel("Page \(index + 1)")
+                        .accessibilityAction { select(item, index: index) }
                 }
             }
             .padding(14)
@@ -177,12 +181,11 @@ struct OrganizerView: View {
         guard let working, let source else { return }
         guard confirmWarnings(.editedInPlace),
               let url = Panels.savePDF(suggested: "\(source.baseName)-edited.pdf", sources: [source.url]) else { return }
-        job.run("Saving") { _ in
+        job.run("Saving", onSuccess: { edited = false }) { _ in
             let data = try Output.data(of: working)
             try Output.write(data, to: url)
             return [ResultLine(text: "Saved \(url.lastPathComponent): \(Output.format(source.bytes)) → \(Output.format(Int64(data.count)))", url: url)]
         }
-        edited = false
     }
 
     private func close() {

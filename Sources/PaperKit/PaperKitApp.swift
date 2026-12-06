@@ -86,21 +86,32 @@ struct RootView: View {
             }
             .navigationSplitViewColumnWidth(min: 190, ideal: 210)
         } detail: {
-            Group {
-                switch selection ?? .home {
-                case .home: HomeView(selection: $selection)
-                case .organize: OrganizerView()
-                case .merge: MergeView()
-                case .split: SplitView()
-                case .imagesToPDF: ImagesToPDFView()
-                case .exportImages: ExportImagesView()
-                case .watermark: WatermarkView()
-                case .pageNumbers: PageNumbersView()
-                case .compress: CompressView()
-                case .metadata: MetadataView()
+            let tool = selection ?? .home
+            ZStack {
+                // Kept alive while hidden so unsaved page edits survive switching tools.
+                OrganizerView(isActive: tool == .organize)
+                    .opacity(tool == .organize ? 1 : 0)
+                    .allowsHitTesting(tool == .organize)
+                    .accessibilityHidden(tool != .organize)
+                if tool != .organize {
+                    Group {
+                        switch tool {
+                        case .home: HomeView(selection: $selection)
+                        case .merge: MergeView()
+                        case .split: SplitView()
+                        case .imagesToPDF: ImagesToPDFView()
+                        case .exportImages: ExportImagesView()
+                        case .watermark: WatermarkView()
+                        case .pageNumbers: PageNumbersView()
+                        case .compress: CompressView()
+                        case .metadata: MetadataView()
+                        case .organize: EmptyView()
+                        }
+                    }
+                    .id(tool) // other tools start fresh
+                    .background(.background)
                 }
             }
-            .id(selection) // each tool starts fresh
         }
     }
 }

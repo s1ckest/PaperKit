@@ -159,6 +159,8 @@ Scripts/build-app.sh    .app bundle, signing, zip/DMG
 ## Known limitations
 
 - Metadata is inspect-only (no editing).
+- PDFKit cannot parse a zero-page PDF, so the app reports it as "could not be opened" rather than "has no pages". Either way it is rejected safely.
+- If you drop an encrypted PDF, the drag image can stay on screen until you close the password prompt. This is cosmetic.
 - Images to PDF uses each image's own size and DPI. There is no fit-to-A4/Letter option.
 - PDFKit does not save outlines (bookmarks) built in memory. Outlines that already exist in a file survive
   rotate, remove and reorder.
